@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Конвертер валют</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        body {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: #333;
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+        .container {
+            background: white;
+            border-radius: 16px;
+            padding: 30px;
+            width: 100%;
+            max-width: 500px;
+            box-shadow: 0 20px 40px rgba(0,0,0,0.1);
+        }
+        h1 {
+            text-align: center;
+            margin-bottom: 25px;
+            color: #444;
+            font-size: 28px;
+        }
+        .form-group {
+            margin-bottom: 20px;
+        }
+        label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: 600;
+            color: #555;
+        }
+        input, select {
+            width: 100%;
+            padding: 12px 16px;
+            border: 2px solid #e0e0e0;
+            border-radius: 10px;
+            font-size: 16px;
+            transition: border-color 0.3s;
+        }
+        input:focus, select:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+        .result {
+            background: #f8f9fa;
+            border-left: 4px solid #667eea;
+            padding: 15px;
+            margin-top: 20px;
+            border-radius: 8px;
+            font-size: 18px;
+            text-align: center;
+        }
+        .error {
+            color: #dc3545;
+            text-align: center;
+            margin: 15px 0;
+            font-weight: 500;
+        }
+        button {
+            background: #667eea;
+            color: white;
+            border: none;
+            padding: 14px 24px;
+            border-radius: 10px;
+            cursor: pointer;
+            font-size: 16px;
+            width: 100%;
+            margin-top: 10px;
+            transition: background 0.3s;
+        }
+        button:hover {
+            background: #5a67d8;
+        }
+        .loading {
+            text-align: center;
+            color: #6c757d;
+            font-style: italic;
+        }
+        .footer {
+            text-align: center;
+            margin-top: 20px;
+            color: #888;
+            font-size: 14px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Конвертер валют</h1>
+
+        <div class="form-group">
+            <label for="amount">Сумма</label>
+            <input type="number" id="amount" placeholder="Введите сумму" value="1" min="0.01" step="0.01">
+        </div>
+
+        <div class="form-group">
+            <label for="fromCurrency">Из валюты</label>
+            <select id="fromCurrency">
+                <option value="USD">USD (Доллар США)</option>
+                <option value="EUR" selected>EUR (Евро)</option>
+                <option value="RUB">RUB (Российский рубль)</option>
+                <option value="GBP">GBP (Фунт стерлингов)</option>
+                <option value="JPY">JPY (Японская йена)</option>
+                <option value="CNY">CNY (Китайский юань)</option>
+                <option value="BTC">BTC (Биткоин)</option>
+            </select>
+        </div>
+
+        <div class="form-group">
+            <label for="toCurrency">В валюту</label>
+            <select id="toCurrency">
+                <option value="USD">USD (Доллар США)</option>
+                <option value="EUR" selected>EUR (Евро)</option>
+                <option value="RUB">RUB (Российский рубль)</option>
+                <option value="GBP">GBP (Фунт стерлингов)</option>
+                <option value="JPY">JPY (Японская йена)</option>
+                <option value="CNY">CNY (Китайский юань)</option>
+                <option value="BTC">BTC (Биткоин)</option>
+            </select>
+        </div>
+
+        <button id="convertBtn">Перевести</button>
+
+        <div id="result" class="result" style="display: none;"></div>
+        <div id="error" class="error" style="display: none;"></div>
+        <div id="loading" class="loading" style="display: none;">Загружаем курсы...</div>
+
+        <div class="footer">
+            Курсы обновляются онлайн через API<br>
+            Последнее обновление: <span id="lastUpdate"></span>
+        </div>
+    </div>
+
+    <script>
+        const API_URL = 'https://api.exchangerate-api.com/v4/latest/';
+        let exchangeRates = {};
+        let lastUpdate = null;
+
+        // Элементы DOM
+        const amountInput = document.getElementById('amount');
+        const fromCurrency = document.getElementById('fromCurrency');
+        const toCurrency = document.getElementById('toCurrency');
+        const convertBtn = document.getElementById('convertBtn');
+        const resultDiv = document.getElementById('result');
+        const errorDiv = document.getElementById('error');
+        const loadingDiv = document.getElementById('loading');
+        const lastUpdateSpan = document.getElementById('lastUpdate');
+
+        // Загрузка курсов
+        async function fetchRates(baseCurrency = 'EUR') {
+            loadingDiv.style.display = 'block';
+            errorDiv.style.display = 'none';
+
+            try {
+                const response = await fetch(API_URL + baseCurrency);
+                if (!response.ok) throw new Error('Не удалось загрузить курсы');
+
+                const data = await response.json();
+                exchangeRates = data.rates;
+                lastUpdate = new Date();
+                lastUpdateSpan.textContent = lastUpdate.toLocaleString();
+
+                loadingDiv.style.display = 'none';
+                convert();
+            } catch (error) {
+                loadingDiv.style.display = 'none';
+                errorDiv.style.display = 'block';
+                errorDiv.textContent = 'Ошибка загрузки курсов: ' + error.message;
+            }
+        }
+
+        // Конвертация
+        function convert() {
+            const amount = parseFloat(amountInput.value);
+            const from = fromCurrency.value;
+            const to = toCurrency.value;
+
+            if (isNaN(amount) || amount <= 0) {
+                showError('Введите корректную сумму');
+                return;
+            }
+
+            if (!exchangeRates[from] || !exchangeRates[to]) {
+                showError('Недоступны курсы для выбранных валют');
+                return;
+            }
+
+            // Расчет
+            const rateFrom = exchangeRates[from];
+            const rateTo = exchangeRates[to];
+            const result = (amount / rateFrom) * rateTo;
+
+            resultDiv.style.display = 'block';
+            resultDiv.textContent = `${amount.toLocaleString('ru-RU', { minimumFractionDigits: 2 })} ${from} = ${result.toLocaleString('ru-RU', { minimumFractionDigits: 2 })} ${to}`;
+
+            errorDiv.style.display = 'none';
+        }
+
+        // Показать ошибку
+        function showError(message) {
+            errorDiv.style.display = 'block';
+            errorDiv.textContent = message;
+            resultDiv.style.display = 'none';
+        }
+
+        // Обработчики событий
+        convertBtn.addEventListener('click', convert);
+
+        // Переконвертация при изменении полей
+        amountInput.addEventListener('input', convert);
+        fromCurrency.addEventListener('change', () => {
+            if (lastUpdate) convert();
+            else fetchRates(fromCurrency.value);
+        });
+        toCurrency.addEventListener('change', convert);
+
+        // Инициализация: загрузить курсы для EUR по умолчанию
+        window.addEventListener('load', () => {
+            fetchRates('EUR');
+        });
+
+        // Дополнительное: конвертация по Enter
+        amountInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') convert();
+        });
+    </script>
+</body>
+</html>
